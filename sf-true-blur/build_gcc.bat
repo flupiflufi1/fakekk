@@ -12,6 +12,10 @@ set "SDK=%ROOT%..\SAMPFUNCS-SDK-5.7.1 (1)\cmake-sf-plugin\lib\SFAPI"
 set "OBJ=%ROOT%build_gcc"
 set "OUT=%ROOT%build_gcc\SFTrueBlur.sf"
 
+echo GCC: %GCC%
+echo SDK: %SDK%
+echo.
+
 if not exist "%OBJ%" mkdir "%OBJ%"
 
 rem  -DSAMPFUNCS_API= : SF API без dllimport — вызовы идут на шимы из src\sf_shim.cpp
@@ -27,6 +31,7 @@ for %%f in (%SRCS%) do (
     "%GCC%" %FLAGS% -I"%SDK%" -c "%ROOT%%%f" -o "!dst!"
     if errorlevel 1 (
         echo FAILED: %%f
+        pause
         exit /b 1
     )
     set "OBJS=!OBJS! "!dst!""
@@ -36,8 +41,10 @@ echo [LINK] SFTrueBlur.sf
 "%GCC%" -m32 -shared -o "%OUT%" !OBJS! "%SDK%\SAMPFUNCS.lib" -static-libgcc -static-libstdc++ -ld3d9 -luser32 -lole32 -luuid
 if errorlevel 1 (
     echo LINK FAILED
+    pause
     exit /b 1
 )
 
 echo OK: %OUT%
+pause
 exit /b 0
