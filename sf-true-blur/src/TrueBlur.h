@@ -56,7 +56,7 @@ private:
 	int m_blurH;
 	int m_downsampleUsed;
 	bool m_initialized;
-	std::string m_lastError;
+	char m_lastError[256];
 
 	HMODULE m_d3dxLib;
 	HMODULE m_d3dcompilerLib;

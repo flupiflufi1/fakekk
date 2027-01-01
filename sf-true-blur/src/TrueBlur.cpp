@@ -125,6 +125,7 @@ TrueBlur::TrueBlur()
 	m_blurW = m_blurH = 0;
 	m_downsampleUsed = 0;
 	m_initialized = false;
+	m_lastError[0] = '\0';
 
 	m_d3dxLib = nullptr;
 	m_d3dcompilerLib = nullptr;
@@ -182,7 +183,7 @@ std::string TrueBlur::status() const
 		radius, (double)fadeDepth, fadeSteps, (double)fadeEdgeAlpha,
 		glassEnabled ? "true" : "false",
 		region.left, region.top, region.right - region.left, region.bottom - region.top,
-		m_lastError.empty() ? "none" : m_lastError.c_str());
+		m_lastError[0] ? m_lastError : "none");
 	return std::string(buf);
 }
 
@@ -229,7 +230,7 @@ bool TrueBlur::loadCompiler()
 		FreeLibrary(lib);
 	}
 
-	m_lastError = "DirectX shader compiler was not found";
+	snprintf(m_lastError, sizeof(m_lastError), "%s", "DirectX shader compiler was not found");
 	return false;
 }
 
@@ -277,7 +278,7 @@ bool TrueBlur::compileShaderFromSource(IDirect3DDevice9* device, const char* sou
 	if (FAILED(hr) || !shader)
 	{
 		if (shader) shader->Release();
-		m_lastError = "Pixel shader compilation failed";
+		snprintf(m_lastError, sizeof(m_lastError), "%s", "Pixel shader compilation failed");
 		return false;
 	}
 
@@ -347,20 +348,20 @@ bool TrueBlur::ensureResources(IDirect3DDevice9* device, int screenW, int screen
 	if (!createTexture(device, blurW, blurH, &m_textureA, &m_surfaceA) ||
 		!createTexture(device, blurW, blurH, &m_textureB, &m_surfaceB))
 	{
-		m_lastError = "Could not create DirectX blur render targets";
+		snprintf(m_lastError, sizeof(m_lastError), "%s", "Could not create DirectX blur render targets");
 		releaseResources();
 		return false;
 	}
 
 	if (FAILED(device->CreateStateBlock(D3DSBT_ALL, &m_stateBlock)) || !m_stateBlock)
 	{
-		m_lastError = "CreateStateBlock failed";
+		snprintf(m_lastError, sizeof(m_lastError), "%s", "CreateStateBlock failed");
 		releaseResources();
 		return false;
 	}
 
 	m_initialized = true;
-	m_lastError.clear();
+	m_lastError[0] = '\0';
 	return true;
 }
 
@@ -494,7 +495,7 @@ bool TrueBlur::render(IDirect3DDevice9* device, int screenW, int screenH)
 
 	if (!ok)
 	{
-		m_lastError = "DirectX blur render pass failed";
+		snprintf(m_lastError, sizeof(m_lastError), "%s", "DirectX blur render pass failed");
 		releaseResources();
 	}
 	return ok;
