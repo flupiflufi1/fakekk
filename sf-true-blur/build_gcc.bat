@@ -12,6 +12,22 @@ set "SDK=%ROOT%..\SAMPFUNCS-SDK-5.7.1 (1)\cmake-sf-plugin\lib\SFAPI"
 set "OBJ=%ROOT%build_gcc"
 set "OUT=%ROOT%build_gcc\SFTrueBlur.sf"
 
+if not exist "%GCC%" (
+    echo g++ not found: %GCC%
+    pause
+    exit /b 1
+)
+
+if not exist "%SDK%\SAMPFUNCS_API.h" (
+    set "SDK=C:\Games\popa\vpn\NexaOilBot\NexaOilBot\SAMPFUNCS-SDK-5.7.1 (1)\cmake-sf-plugin\lib\SFAPI"
+)
+if not exist "%SDK%\SAMPFUNCS_API.h" (
+    echo SDK not found: SAMPFUNCS_API.h is missing in %SDK%
+    echo Fix the set SDK= line at the top of this file.
+    pause
+    exit /b 1
+)
+
 echo GCC: %GCC%
 echo SDK: %SDK%
 echo.
