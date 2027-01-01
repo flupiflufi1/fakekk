@@ -43,7 +43,7 @@ for %%f in (%SRCS%) do (
 )
 
 echo [LINK] SFTrueBlur.sf
-"%GCC%" -m32 -shared -o "%OUT%" !OBJS! "%SDK%\SAMPFUNCS.lib" -static-libgcc -static-libstdc++ -ld3d9 -luser32 -lole32 -luuid
+"%GCC%" -m32 -shared -o "%OUT%" !OBJS! "%SDK%\SAMPFUNCS.lib" -static-libgcc -static-libstdc++ -lbcrypt -lcomctl32 -ld3d9 -ldwmapi -luser32 -lwindowscodecs -lole32 -luuid -lgdi32 -lshell32 -ladvapi32
 if errorlevel 1 (
     echo LINK FAILED
     pause
