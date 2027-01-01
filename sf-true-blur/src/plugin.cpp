@@ -14,7 +14,6 @@ namespace {
 
 bool g_commandsRegistered = false;
 bool g_renderRegistered = false;
-bool g_wndRegistered = false;
 
 bool isReadable(const void* pointer) {
     if (!pointer) {
@@ -171,33 +170,6 @@ bool CALLBACK resetCallback(
     return true;
 }
 
-bool __stdcall wndProcCallback(
-    HWND hwnd,
-    UINT message,
-    WPARAM wParam,
-    LPARAM lParam
-) {
-    const HWND gameWindow = menu::GetGameWindow();
-    if (hwnd == gameWindow
-        && (message == WM_CLOSE || message == WM_DESTROY || message == WM_ENDSESSION)) {
-        // Only the game window may trigger shutdown; other windows (CEF,
-        // browser, etc.) must not disable the plugin.
-        g_exiting = true;
-        return false;
-    }
-    if (message == WM_KEYDOWN && wParam == VK_INSERT && hwnd == gameWindow) {
-        menu::Toggle();
-        return menu::IsOpen() ? true : false;
-    }
-    if (g_exiting) {
-        return false;
-    }
-    menu::WndProc(hwnd, message, wParam, lParam);
-    // While the menu is open, consume input so the character doesn't move
-    // and clicks don't reach the game; otherwise pass messages through.
-    return menu::IsOpen() ? true : false;
-}
-
 void mainloopImpl(SFSAMP* samp) {
     if (!g_commandsRegistered) {
         if (!samp->registerChatCommand("sfblur", &cmdSfBlur)) {
@@ -229,16 +201,6 @@ void mainloopImpl(SFSAMP* samp) {
         render->registerD3DCallback(D3DMETHOD_PRESENT, reinterpret_cast<void*>(&presentCallback));
         render->registerD3DCallback(D3DMETHOD_RESET, reinterpret_cast<void*>(&resetCallback));
         g_renderRegistered = true;
-    }
-
-    if (!g_wndRegistered) {
-        auto* game = SF->getGame();
-        if (!game) {
-            SF->Log("SFBlur: game input handler is unavailable.");
-            return;
-        }
-        game->registerWndProcCallback(SFGame::HIGH_CB_PRIORITY, &wndProcCallback);
-        g_wndRegistered = true;
     }
 }
 

@@ -13,6 +13,7 @@
 
 extern std::unique_ptr<SAMPFUNCS> SF;
 extern TrueBlur g_blur;
+extern volatile bool g_exiting;
 
 bool PluginInit(HMODULE module);
 void PluginShutdown();

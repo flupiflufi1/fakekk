@@ -7,8 +7,6 @@
 
 #include <string>
 
-extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
-
 namespace {
 
 bool imguiInitialized = false;
@@ -65,6 +63,36 @@ bool initializeImGui(SFRender* render) {
     imguiInitialized = true;
     SF->Log("SFBlur: Dear ImGui initialized. Press Insert to open the menu.");
     return true;
+}
+
+bool keyDown(int vk) {
+    return (GetAsyncKeyState(vk) & 0x8000) != 0;
+}
+
+// Polls input directly instead of hooking the window procedure, so the game
+// never sees this plugin and keeps receiving keyboard and mouse input.
+void pollInput() {
+    ImGuiIO& io = ImGui::GetIO();
+
+    static bool prevInsert = false;
+    const bool insertDown = keyDown(VK_INSERT);
+    if (insertDown && !prevInsert) {
+        menu::Toggle();
+    }
+    prevInsert = insertDown;
+
+    io.AddMouseButtonEvent(0, keyDown(VK_LBUTTON));
+    io.AddMouseButtonEvent(1, keyDown(VK_RBUTTON));
+    io.AddMouseButtonEvent(2, keyDown(VK_MBUTTON));
+
+    io.AddKeyEvent(ImGuiKey_Tab, keyDown(VK_TAB));
+    io.AddKeyEvent(ImGuiKey_LeftArrow, keyDown(VK_LEFT));
+    io.AddKeyEvent(ImGuiKey_RightArrow, keyDown(VK_RIGHT));
+    io.AddKeyEvent(ImGuiKey_UpArrow, keyDown(VK_UP));
+    io.AddKeyEvent(ImGuiKey_DownArrow, keyDown(VK_DOWN));
+    io.AddKeyEvent(ImGuiKey_Enter, keyDown(VK_RETURN));
+    io.AddKeyEvent(ImGuiKey_Space, keyDown(VK_SPACE));
+    io.AddKeyEvent(ImGuiKey_Escape, keyDown(VK_ESCAPE));
 }
 
 void drawGlassOverlay(int screenW, int screenH) {
@@ -173,15 +201,7 @@ bool IsOpen() {
     return menuOpen;
 }
 
-HWND GetGameWindow() {
-    return gameWindow;
-}
-
-void WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
-    ImGui_ImplWin32_WndProcHandler(hwnd, message, wParam, lParam);
-}
-
-bool OnReset(IDirect3DDevice9* device, D3DPRESENT_PARAMETERS* parameters) {
+void OnReset(IDirect3DDevice9* device, D3DPRESENT_PARAMETERS* parameters) {
     (void)device;
     (void)parameters;
     if (imguiInitialized) {
@@ -196,6 +216,11 @@ void Draw(SFRender* render, int screenW, int screenH) {
         return;
     }
 
+    if (gameWindow && !IsWindow(gameWindow)) {
+        g_exiting = true;
+        return;
+    }
+
     if (resetRequested) {
         resetRequested = false;
         if (!ImGui_ImplDX9_CreateDeviceObjects()) {
@@ -203,6 +228,8 @@ void Draw(SFRender* render, int screenW, int screenH) {
             return;
         }
     }
+
+    pollInput();
 
     if (!menuOpen && !g_blur.glassEnabled) {
         return;

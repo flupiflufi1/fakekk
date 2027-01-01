@@ -20,8 +20,8 @@ ImGui-меню с настройками добавлено (открывает�
 ImGui-меню (версия из `third_party/imgui`, MIT):
 - **Insert** — открыть/закрыть меню, **Escape** — закрыть (или команда `/sfblur_menu`).
 - Настройки: Enabled, Glass overlay, Downsample, Iterations, Alpha, Blur pixels, Radius, Depth, Fade steps, Edge alpha, Glass color, область blur (X/Y/W/H + Fullscreen), статус.
-- Меню управляется с клавиатуры: **Tab** — переход между элементами, **стрелки** — изменение значений, **Enter/Space** — активация (SA-MP перехватывает курсор, поэтому кликать мышью может не получаться).
-- Пока меню открыто, игровой ввод перехватывается (персонаж не идёт); когда меню закрыто — игра получает ввод как обычно.
+- Меню управляется с клавиатуры: **Tab** — переход между элементами, **стрелки** — изменение значений, **Enter/Space** — активация; мышь также опрашивается.
+- Ввод игры никогда не блокируется плагином: ходить можно всегда, в том числе с открытым меню. WndProc-хук не используется — ввод опрашивается через `GetAsyncKeyState`/`GetCursorPos`.
 
 ## Команды чата
 
@@ -66,8 +66,8 @@ SJLJ-рантайм TDM-GCC не задействуется, иначе возм
   `?AddChatMessage@stChatInfo@@QAAXIPBDZZ`). Если вывод в чат не работает,
   сверь имена с таблицей экспортS твоего `SAMPFUNCS.asi`
   (в `NexaOilBot-SF` это `asi_exports.txt`) и поправь `src/sf_shim.cpp`.
-- Остальные шимы (initPlugin, Log, getSAMP, getRender, getGame, BeginRender/EndRender,
-  getD3DDevice, registerD3DCallback, IsInitialized, registerChatCommand,
-  registerWndProcCallback) взяты из рабочей связки `NexaOilBot-SF`.
+- Остальные шимы (initPlugin, Log, getSAMP, getRender, BeginRender/EndRender,
+  getD3DDevice, registerD3DCallback, IsInitialized, registerChatCommand)
+  взяты из рабочей связки `NexaOilBot-SF`.
 - ImGui подключён по паттерну `NexaOilBot-SF` (CreateContext + impl Win32/DX9,
   InvalidateDeviceObjects на Reset); исходники ImGui лежат в `third_party/imgui` (MIT).
