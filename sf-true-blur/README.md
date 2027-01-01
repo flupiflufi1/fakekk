@@ -36,10 +36,9 @@ ImGui-меню (версия из `third_party/imgui`, MIT):
 ## Требования для сборки
 
 - `C:\TDM-GCC-64\bin\g++.exe` (tdm64, поддерживает `-m32`).
-- Папка `SFAPI` из SAMPFUNCS SDK 5.7.1 (`SAMPFUNCS_API.h`, `SFRender.h`, … и
-  `SAMPFUNCS.lib`). По умолчанию скрипт ждёт её здесь:
-  `..\SAMPFUNCS-SDK-5.7.1 (1)\cmake-sf-plugin\lib\SFAPI` — поправь `set SDK=`
-  в `build_gcc.bat`, если layout другой.
+- SAMPFUNCS SDK **не нужен**: минимальные объявления API лежат в
+  `src/sf_api.h` (C-строки вместо `std::string`), реальные вызовы идут через
+  шимы `src/sf_shim.cpp`.
 - DirectX-хедеры (`d3dx9.h`, `d3dcompiler.h`) — есть в заголовках MinGW-w64,
   отдельный DirectX SDK не нужен.
 
@@ -49,8 +48,13 @@ ImGui-меню (версия из `third_party/imgui`, MIT):
 build_gcc.bat
 ```
 
-Сборка с `-fno-exceptions` (флаг уже прописан в bat): без C++-исключений
-SJLJ-рантайм TDM-GCC не задействуется, иначе возможен краш при выходе из игры.
+Сборка без libstdc++: линковка с `-nodefaultlibs` (флаг уже прописан в bat),
+свои `operator new/delete` и `__cxa_guard_*` — в `src/cxx_runtime.cpp`.
+Благодаря этому в `.sf` не попадает SJLJ-рантайм исключений TDM-GCC
+(`eh_alloc.cc`/`eh_globals.cc`), чьи деструкторы при выходе из игры вызывали
+краш в `__Unwind_SjLj_Register`. Проверено разбором бинарника: символов
+`__Unwind_*`, `___tcf_*` и libstdc++ в нём нет, статических деструкторов
+тоже нет.
 
 Итог: `build_gcc\SFTrueBlur.sf`.
 
@@ -60,7 +64,9 @@ SJLJ-рантайм TDM-GCC не задействуется, иначе возм
 
 ## Заметки
 
-- Код не компилировался в песочнице — первая сборка может потребовать правок.
+- Все исходники компилировались и линковались в песочнице (MinGW-w64 GCC 14,
+  те же флаги, что в `build_gcc.bat`); финальная сборка выполняется TDM-GCC
+  на твоей машине.
 - Шимы `SFSAMP::getChat` и `stChatInfo::AddChatMessage` используют имена
   экспортS, выведенные по паттерну остальных (`?getChat@SFSAMP@@QAEPAUstChatInfo@@XZ`,
   `?AddChatMessage@stChatInfo@@QAAXIPBDZZ`). Если вывод в чат не работает,

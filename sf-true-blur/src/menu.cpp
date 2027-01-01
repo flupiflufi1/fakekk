@@ -5,8 +5,6 @@
 #include <imgui_impl_dx9.h>
 #include <imgui_impl_win32.h>
 
-#include <string>
-
 namespace {
 
 bool imguiInitialized = false;
@@ -176,8 +174,9 @@ void drawMenuContents(int screenW, int screenH) {
 
         ImGui::Separator();
         ImGui::Text("Insert / Escape - close, /sfblurinfo - status");
-        std::string status = g_blur.status();
-        ImGui::TextWrapped("%s", status.c_str());
+        char status[768];
+        g_blur.status(status, (int)sizeof(status));
+        ImGui::TextWrapped("%s", status);
     }
     ImGui::End();
 }

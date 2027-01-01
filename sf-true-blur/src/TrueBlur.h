@@ -2,19 +2,17 @@
 
 #include <windows.h>
 #include <d3d9.h>
-#include <string>
 
 class TrueBlur
 {
 public:
 	TrueBlur();
-	~TrueBlur();
 
 	bool render(IDirect3DDevice9* device, int screenW, int screenH);
 	void onReset();
 	void shutdown();
 
-	std::string status() const;
+	void status(char* out, int outSize) const;
 
 	bool enabled;
 	int downsample;

@@ -16,47 +16,47 @@
 
 #ifdef __GNUC__
 
-#include <SAMPFUNCS_API.h>
+#include "sf_api.h"
 #include "plugin.h"
 
 #include <cstdarg>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
-#include <string>
 #include <tlhelp32.h>
 
 namespace {
 
+HMODULE g_hostModule = nullptr;
+bool g_hostModuleChecked = false;
+
 HMODULE hostModule() {
-    static HMODULE module = []() -> HMODULE {
+    if (!g_hostModuleChecked) {
+        g_hostModuleChecked = true;
         HMODULE m = GetModuleHandleA("SAMPFUNCS.asi");
         if (!m) {
             m = GetModuleHandleA("SAMPFUNCS.dll");
         }
-        if (m) {
-            return m;
-        }
-        HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
-        if (snapshot == INVALID_HANDLE_VALUE) {
-            return nullptr;
-        }
-        MODULEENTRY32W entry;
-        memset(&entry, 0, sizeof(entry));
-        entry.dwSize = sizeof(entry);
-        HMODULE found = nullptr;
-        if (Module32FirstW(snapshot, &entry)) {
-            do {
-                if (GetProcAddress(entry.hModule, "?getSAMP@SAMPFUNCS@@QAEPAVSFSAMP@@XZ")) {
-                    found = entry.hModule;
-                    break;
+        if (!m) {
+            HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
+            if (snapshot != INVALID_HANDLE_VALUE) {
+                MODULEENTRY32W entry;
+                memset(&entry, 0, sizeof(entry));
+                entry.dwSize = sizeof(entry);
+                if (Module32FirstW(snapshot, &entry)) {
+                    do {
+                        if (GetProcAddress(entry.hModule, "?getSAMP@SAMPFUNCS@@QAEPAVSFSAMP@@XZ")) {
+                            m = entry.hModule;
+                            break;
+                        }
+                    } while (Module32NextW(snapshot, &entry));
                 }
-            } while (Module32NextW(snapshot, &entry));
+                CloseHandle(snapshot);
+            }
         }
-        CloseHandle(snapshot);
-        return found;
-    }();
-    return module;
+        g_hostModule = m;
+    }
+    return g_hostModule;
 }
 
 FARPROC proc(const char* name) {
@@ -120,50 +120,69 @@ constexpr int kMaxChatCommands = 8;
 
 CommandProc g_chatCallbacks[kMaxChatCommands] = {};
 
-std::string fromMsvc(const MsvcString& value) {
+unsigned msvcToText(const MsvcString& value, char* out, unsigned outSize) {
+    if (!out || outSize == 0u) {
+        return 0u;
+    }
+    out[0] = '\0';
+
     constexpr unsigned kMaxChatLength = 4096u;
     unsigned length = value.size;
+    const char* source = nullptr;
+
     if (value.capacity < 16u) {
         if (length > 15u) {
             length = 15u;
         }
-        return std::string(value.buf, length);
-    }
-    if (!value.ptr || length == 0u) {
-        return std::string();
-    }
-    if (!isReadableRange(value.ptr, 1u)) {
-        return std::string();
-    }
-    if (length > kMaxChatLength) {
-        length = kMaxChatLength;
-    }
-    MEMORY_BASIC_INFORMATION info;
-    memset(&info, 0, sizeof(info));
-    if (VirtualQuery(value.ptr, &info, sizeof(info)) != 0) {
-        const auto* start = reinterpret_cast<const unsigned char*>(value.ptr);
-        const auto* regionEnd =
-            static_cast<const unsigned char*>(info.BaseAddress) + info.RegionSize;
-        if (regionEnd > start + 1u) {
-            const size_t available = static_cast<size_t>(regionEnd - start - 1u);
-            const unsigned maxByRegion = available < kMaxChatLength
-                ? static_cast<unsigned>(available)
-                : kMaxChatLength;
-            if (length > maxByRegion) {
-                length = maxByRegion;
-            }
-        } else {
-            return std::string();
+        source = value.buf;
+    } else {
+        if (!value.ptr || length == 0u) {
+            return 0u;
         }
+        if (!isReadableRange(value.ptr, 1u)) {
+            return 0u;
+        }
+        if (length > kMaxChatLength) {
+            length = kMaxChatLength;
+        }
+        MEMORY_BASIC_INFORMATION info;
+        memset(&info, 0, sizeof(info));
+        if (VirtualQuery(value.ptr, &info, sizeof(info)) != 0) {
+            const auto* start = reinterpret_cast<const unsigned char*>(value.ptr);
+            const auto* regionEnd =
+                static_cast<const unsigned char*>(info.BaseAddress) + info.RegionSize;
+            if (regionEnd > start + 1u) {
+                const size_t available = static_cast<size_t>(regionEnd - start - 1u);
+                const unsigned maxByRegion = available < kMaxChatLength
+                    ? static_cast<unsigned>(available)
+                    : kMaxChatLength;
+                if (length > maxByRegion) {
+                    length = maxByRegion;
+                }
+            } else {
+                return 0u;
+            }
+        }
+        source = value.ptr;
     }
-    return std::string(value.ptr, length);
+
+    if (length >= outSize) {
+        length = outSize - 1u;
+    }
+    if (length != 0u) {
+        memcpy(out, source, length);
+    }
+    out[length] = '\0';
+    return length;
 }
 
 void dispatchChatCommand(int slot, const MsvcString& params) {
     if (slot < 0 || slot >= kMaxChatCommands || !g_chatCallbacks[slot]) {
         return;
     }
-    g_chatCallbacks[slot](fromMsvc(params));
+    char text[1024];
+    msvcToText(params, text, (unsigned)sizeof(text));
+    g_chatCallbacks[slot](text);
 }
 
 #define SFBLUR_CHAT_TRAMPOLINE(N)                                          \
@@ -292,7 +311,7 @@ stChatInfo* SFSAMP::getChat() {
     return real ? real(this) : nullptr;
 }
 
-bool SFSAMP::registerChatCommand(std::string command, CommandProc callback) {
+bool SFSAMP::registerChatCommand(const char* command, CommandProc callback) {
     int slot = -1;
     for (int i = 0; i < kMaxChatCommands; ++i) {
         if (!g_chatCallbacks[i]) {
@@ -307,14 +326,14 @@ bool SFSAMP::registerChatCommand(std::string command, CommandProc callback) {
     // Имена команд короче 15 символов, поэтому всегда попадаем в SSO-буфер.
     MsvcString ms;
     memset(&ms, 0, sizeof(ms));
-    size_t length = command.size();
+    size_t length = command ? strlen(command) : 0;
     if (length > 15u) {
         length = 15u;
     }
     ms.capacity = 15;
     ms.size = static_cast<unsigned>(length);
     if (length != 0) {
-        memcpy(ms.buf, command.data(), length);
+        memcpy(ms.buf, command, length);
     }
     ms.buf[length] = '\0';
 

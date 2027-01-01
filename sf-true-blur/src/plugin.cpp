@@ -4,9 +4,8 @@
 
 #include <cstdarg>
 #include <cstdio>
-#include <string>
 
-std::unique_ptr<SAMPFUNCS> SF;
+SAMPFUNCS* SF = nullptr;
 TrueBlur g_blur;
 volatile bool g_exiting = false;
 
@@ -69,20 +68,23 @@ void screenSize(IDirect3DDevice9* device, int& width, int& height) {
     target->Release();
 }
 
-void CALLBACK cmdSfBlur(std::string params) {
+void CALLBACK cmdSfBlur(const char* params) {
+    (void)params;
     g_blur.enabled = !g_blur.enabled;
     chatMessage(D3DCOLOR_XRGB(0xA0, 0xFF, 0xA0), "[SFBlur] true blur %s",
         g_blur.enabled ? "enabled" : "disabled");
 }
 
-void CALLBACK cmdSfBlurInfo(std::string params) {
-    std::string status = g_blur.status();
-    chatMessage(0xFFFFFFFF, "[SFBlur] %s", status.c_str());
+void CALLBACK cmdSfBlurInfo(const char* params) {
+    (void)params;
+    char status[768];
+    g_blur.status(status, (int)sizeof(status));
+    chatMessage(0xFFFFFFFF, "[SFBlur] %s", status);
 }
 
-void CALLBACK cmdSfBlurRegion(std::string params) {
+void CALLBACK cmdSfBlurRegion(const char* params) {
     int x = 0, y = 0, w = 0, h = 0;
-    if (sscanf(params.c_str(), "%d %d %d %d", &x, &y, &w, &h) != 4) {
+    if (!params || sscanf(params, "%d %d %d %d", &x, &y, &w, &h) != 4) {
         chatMessage(0xFFFF0000, "[SFBlur] usage: /sfblur_region <x> <y> <w> <h> (0 0 0 0 = fullscreen)");
         return;
     }
@@ -100,10 +102,10 @@ void CALLBACK cmdSfBlurRegion(std::string params) {
     chatMessage(D3DCOLOR_XRGB(0xA0, 0xFF, 0xA0), "[SFBlur] region updated");
 }
 
-void CALLBACK cmdSfBlurParams(std::string params) {
+void CALLBACK cmdSfBlurParams(const char* params) {
     int downsample = 0, iterations = 0;
     float alpha = 0.0f;
-    if (sscanf(params.c_str(), "%d %d %f", &downsample, &iterations, &alpha) != 3) {
+    if (!params || sscanf(params, "%d %d %f", &downsample, &iterations, &alpha) != 3) {
         chatMessage(0xFFFF0000, "[SFBlur] usage: /sfblur_params <downsample 2-8> <iterations 1-4> <alpha 0.05-1>");
         return;
     }
@@ -120,7 +122,8 @@ void CALLBACK cmdSfBlurParams(std::string params) {
     chatMessage(D3DCOLOR_XRGB(0xA0, 0xFF, 0xA0), "[SFBlur] params updated");
 }
 
-void CALLBACK cmdSfBlurMenu(std::string params) {
+void CALLBACK cmdSfBlurMenu(const char* params) {
+    (void)params;
     menu::Toggle();
 }
 
@@ -220,9 +223,12 @@ void CALLBACK mainloop() {
 }  // namespace
 
 bool PluginInit(HMODULE module) {
-    SF = std::make_unique<SAMPFUNCS>();
+    SF = new SAMPFUNCS();
+    if (!SF) {
+        return false;
+    }
     if (!SF->initPlugin(&mainloop, module)) {
-        SF.reset();
+        SF = nullptr;
         return false;
     }
     return true;
@@ -230,9 +236,5 @@ bool PluginInit(HMODULE module) {
 
 void PluginShutdown() {
     g_exiting = true;
-    if (SF) {
-        // Intentional leak at process exit: deleting SAMPFUNCS or releasing
-        // D3D/ImGui resources after the host has torn down crashes.
-        SF.release();
-    }
+    SF = nullptr;
 }

@@ -4,14 +4,12 @@
 #define NOMINMAX
 #endif
 
-#include <SAMPFUNCS_API.h>
 #include <windows.h>
-#include <memory>
-#include <string>
 
+#include "sf_api.h"
 #include "TrueBlur.h"
 
-extern std::unique_ptr<SAMPFUNCS> SF;
+extern SAMPFUNCS* SF;
 extern TrueBlur g_blur;
 extern volatile bool g_exiting;
 

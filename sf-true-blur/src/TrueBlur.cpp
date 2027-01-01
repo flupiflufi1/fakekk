@@ -133,13 +133,6 @@ TrueBlur::TrueBlur()
 	m_d3dCompile = nullptr;
 }
 
-TrueBlur::~TrueBlur()
-{
-    // No COM calls here: at process exit the D3D device may already be gone,
-    // releasing interfaces then crashes. Resources are released in onReset()
-    // while the device is alive; at exit the OS reclaims everything.
-}
-
 void TrueBlur::releaseResources()
 {
 	if (m_stateBlock) { m_stateBlock->Release(); m_stateBlock = nullptr; }
@@ -171,10 +164,12 @@ void TrueBlur::shutdown()
 	m_d3dCompile = nullptr;
 }
 
-std::string TrueBlur::status() const
+void TrueBlur::status(char* out, int outSize) const
 {
-	char buf[768];
-	snprintf(buf, sizeof(buf),
+	if (!out || outSize <= 0) {
+		return;
+	}
+	snprintf(out, (size_t)outSize,
 		"enabled=%s initialized=%s downsample=%d iterations=%d alpha=%.2f blur=%.1f "
 		"radius=%d fade=%.0f steps=%d edge=%.2f glass=%s region=%d,%d %dx%d error=%s",
 		enabled ? "true" : "false",
@@ -184,7 +179,7 @@ std::string TrueBlur::status() const
 		glassEnabled ? "true" : "false",
 		region.left, region.top, region.right - region.left, region.bottom - region.top,
 		m_lastError[0] ? m_lastError : "none");
-	return std::string(buf);
+	out[outSize - 1] = '\0';
 }
 
 bool TrueBlur::loadCompiler()
