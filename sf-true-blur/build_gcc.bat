@@ -3,7 +3,7 @@ setlocal enabledelayedexpansion
 rem ============================================================
 rem  SFTrueBlur.sf — сборка через TDM-GCC (32-bit, MinGW)
 rem  Использование:  build_gcc.bat
-rem  SDK: поправь set SDK= если папка SFAPI лежит elsewhere
+rem  SDK: поправь set SDK= если папка SFAPI лежит в другом месте
 rem ============================================================
 
 set "GCC=C:\TDM-GCC-64\bin\g++.exe"
@@ -12,21 +12,10 @@ set "SDK=%ROOT%..\SAMPFUNCS-SDK-5.7.1 (1)\cmake-sf-plugin\lib\SFAPI"
 set "OBJ=%ROOT%build_gcc"
 set "OUT=%ROOT%build_gcc\SFTrueBlur.sf"
 
-if not exist "%GCC%" (
-    echo g++ not found: %GCC%
-    pause
-    exit /b 1
-)
+if not exist "%GCC%" goto no_gcc
 
-if not exist "%SDK%\SAMPFUNCS_API.h" (
-    set "SDK=C:\Games\popa\vpn\NexaOilBot\NexaOilBot\SAMPFUNCS-SDK-5.7.1 (1)\cmake-sf-plugin\lib\SFAPI"
-)
-if not exist "%SDK%\SAMPFUNCS_API.h" (
-    echo SDK not found: SAMPFUNCS_API.h is missing in %SDK%
-    echo Fix the set SDK= line at the top of this file.
-    pause
-    exit /b 1
-)
+if not exist "%SDK%\SAMPFUNCS_API.h" set "SDK=C:\Games\popa\vpn\NexaOilBot\NexaOilBot\SAMPFUNCS-SDK-5.7.1 (1)\cmake-sf-plugin\lib\SFAPI"
+if not exist "%SDK%\SAMPFUNCS_API.h" goto no_sdk
 
 echo GCC: %GCC%
 echo SDK: %SDK%
@@ -64,3 +53,14 @@ if errorlevel 1 (
 echo OK: %OUT%
 pause
 exit /b 0
+
+:no_gcc
+echo g++ not found: %GCC%
+pause
+exit /b 1
+
+:no_sdk
+echo SDK not found: SAMPFUNCS_API.h is missing in %SDK%
+echo Fix the set SDK= line at the top of this file.
+pause
+exit /b 1
