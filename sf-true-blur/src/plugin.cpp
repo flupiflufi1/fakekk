@@ -179,12 +179,13 @@ bool __stdcall wndProcCallback(
 ) {
     if (message == WM_CLOSE || message == WM_DESTROY || message == WM_ENDSESSION) {
         // Game is exiting: stop all callbacks before SAMPFUNCS tears down
-        // the renderer and unloads this plugin.
+        // the renderer and unloads this plugin. Pass the message through
+        // so the window can actually close.
         g_exiting = true;
-        return true;
+        return false;
     }
     if (g_exiting) {
-        return true;
+        return false;
     }
     return menu::WndProc(hwnd, message, wParam, lParam);
 }

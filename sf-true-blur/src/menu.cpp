@@ -177,7 +177,9 @@ bool WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
         Toggle();
     }
     ImGui_ImplWin32_WndProcHandler(hwnd, message, wParam, lParam);
-    return true;
+    // Pass the message through to the game; swallowing WM_CLOSE etc. leaves
+    // the window frozen on exit.
+    return false;
 }
 
 bool OnReset(IDirect3DDevice9* device, D3DPRESENT_PARAMETERS* parameters) {
@@ -201,6 +203,10 @@ void Draw(SFRender* render, int screenW, int screenH) {
             SF->Log("SFBlur: failed to restore Dear ImGui Direct3D9 resources.");
             return;
         }
+    }
+
+    if (!menuOpen && !g_blur.glassEnabled) {
+        return;
     }
 
     ImGui_ImplDX9_NewFrame();
