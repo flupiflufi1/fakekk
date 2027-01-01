@@ -1,0 +1,211 @@
+#include "plugin.h"
+#include "TrueBlur.h"
+
+#include <cstdarg>
+#include <cstdio>
+#include <string>
+
+std::unique_ptr<SAMPFUNCS> SF;
+
+namespace {
+
+TrueBlur g_blur;
+bool g_commandsRegistered = false;
+bool g_renderRegistered = false;
+
+void chatMessage(D3DCOLOR color, const char* fmt, ...) {
+    if (!SF) {
+        return;
+    }
+    auto* samp = SF->getSAMP();
+    auto* chat = samp ? samp->getChat() : nullptr;
+    if (!chat) {
+        SF->Log("[SFBlur] chat is unavailable");
+        return;
+    }
+
+    char buf[1024];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, args);
+    va_end(args);
+    buf[sizeof(buf) - 1] = '\0';
+
+    chat->AddChatMessage(color, "%s", buf);
+}
+
+void screenSize(IDirect3DDevice9* device, int& width, int& height) {
+    width = 0;
+    height = 0;
+
+    IDirect3DSurface9* target = nullptr;
+    if (FAILED(device->GetRenderTarget(0, &target)) || !target) {
+        return;
+    }
+    D3DSURFACE_DESC desc = {};
+    if (SUCCEEDED(target->GetDesc(&desc))) {
+        width = static_cast<int>(desc.Width);
+        height = static_cast<int>(desc.Height);
+    }
+    target->Release();
+}
+
+void CALLBACK cmdSfBlur(std::string params) {
+    g_blur.enabled = !g_blur.enabled;
+    chatMessage(D3DCOLOR_XRGB(0xA0, 0xFF, 0xA0), "[SFBlur] true blur %s",
+        g_blur.enabled ? "enabled" : "disabled");
+}
+
+void CALLBACK cmdSfBlurInfo(std::string params) {
+    std::string status = g_blur.status();
+    chatMessage(0xFFFFFFFF, "[SFBlur] %s", status.c_str());
+}
+
+void CALLBACK cmdSfBlurRegion(std::string params) {
+    int x = 0, y = 0, w = 0, h = 0;
+    if (sscanf(params.c_str(), "%d %d %d %d", &x, &y, &w, &h) != 4) {
+        chatMessage(0xFFFF0000, "[SFBlur] usage: /sfblur_region <x> <y> <w> <h> (0 0 0 0 = fullscreen)");
+        return;
+    }
+    if (w <= 0 || h <= 0) {
+        g_blur.region.left = 0;
+        g_blur.region.top = 0;
+        g_blur.region.right = 0;
+        g_blur.region.bottom = 0;
+    } else {
+        g_blur.region.left = x;
+        g_blur.region.top = y;
+        g_blur.region.right = x + w;
+        g_blur.region.bottom = y + h;
+    }
+    chatMessage(D3DCOLOR_XRGB(0xA0, 0xFF, 0xA0), "[SFBlur] region updated");
+}
+
+void CALLBACK cmdSfBlurParams(std::string params) {
+    int downsample = 0, iterations = 0;
+    float alpha = 0.0f;
+    if (sscanf(params.c_str(), "%d %d %f", &downsample, &iterations, &alpha) != 3) {
+        chatMessage(0xFFFF0000, "[SFBlur] usage: /sfblur_params <downsample 2-8> <iterations 1-4> <alpha 0.05-1>");
+        return;
+    }
+    if (downsample < 2) downsample = 2;
+    if (downsample > 8) downsample = 8;
+    if (iterations < 1) iterations = 1;
+    if (iterations > 4) iterations = 4;
+    if (alpha < 0.05f) alpha = 0.05f;
+    if (alpha > 1.0f) alpha = 1.0f;
+
+    g_blur.downsample = downsample;
+    g_blur.iterations = iterations;
+    g_blur.alpha = alpha;
+    chatMessage(D3DCOLOR_XRGB(0xA0, 0xFF, 0xA0), "[SFBlur] params updated");
+}
+
+bool CALLBACK presentCallback(
+    CONST RECT* sourceRect,
+    CONST RECT* destRect,
+    HWND destWindowOverride,
+    CONST RGNDATA* dirtyRegion
+) {
+    (void)sourceRect;
+    (void)destRect;
+    (void)destWindowOverride;
+    (void)dirtyRegion;
+
+    if (!SF) {
+        return true;
+    }
+
+    auto* render = SF->getRender();
+    if (render && SUCCEEDED(render->BeginRender())) {
+        try {
+            if (g_blur.enabled) {
+                auto* device = render->getD3DDevice();
+                if (device) {
+                    int width = 0, height = 0;
+                    screenSize(device, width, height);
+                    if (width > 0 && height > 0) {
+                        g_blur.render(device, width, height);
+                    }
+                }
+            }
+        } catch (const std::exception& e) {
+            SF->Log("[SFBlur] render exception: %s", e.what());
+        } catch (...) {
+            SF->Log("[SFBlur] render unknown exception");
+        }
+        render->EndRender();
+    }
+    return true;
+}
+
+bool CALLBACK resetCallback(
+    IDirect3DDevice9* device,
+    D3DPRESENT_PARAMETERS* parameters
+) {
+    (void)device;
+    (void)parameters;
+    g_blur.onReset();
+    return true;
+}
+
+void mainloopImpl(SFSAMP* samp) {
+    if (!g_commandsRegistered) {
+        if (!samp->registerChatCommand("sfblur", &cmdSfBlur)) {
+            SF->Log("SFBlur: failed to register /sfblur.");
+            return;
+        }
+        if (!samp->registerChatCommand("sfblurinfo", &cmdSfBlurInfo)) {
+            SF->Log("SFBlur: failed to register /sfblurinfo.");
+        }
+        if (!samp->registerChatCommand("sfblur_region", &cmdSfBlurRegion)) {
+            SF->Log("SFBlur: failed to register /sfblur_region.");
+        }
+        if (!samp->registerChatCommand("sfblur_params", &cmdSfBlurParams)) {
+            SF->Log("SFBlur: failed to register /sfblur_params.");
+        }
+        g_commandsRegistered = true;
+        SF->Log("SFBlur plugin loaded. /sfblur - toggle, /sfblurinfo - status.");
+    }
+
+    if (!g_renderRegistered) {
+        auto* render = SF->getRender();
+        if (!render) {
+            SF->Log("SFBlur: renderer is unavailable.");
+            return;
+        }
+        render->registerD3DCallback(D3DMETHOD_PRESENT, reinterpret_cast<void*>(&presentCallback));
+        render->registerD3DCallback(D3DMETHOD_RESET, reinterpret_cast<void*>(&resetCallback));
+        g_renderRegistered = true;
+    }
+}
+
+void CALLBACK mainloop() {
+    if (!SF) {
+        return;
+    }
+
+    auto* samp = SF->getSAMP();
+    if (!samp || !samp->IsInitialized()) {
+        return;
+    }
+
+    try {
+        mainloopImpl(samp);
+    } catch (const std::exception& e) {
+        SF->Log("[SFBlur] mainloop exception: %s", e.what());
+    } catch (...) {
+        SF->Log("[SFBlur] mainloop unknown exception");
+    }
+}
+
+}  // namespace
+
+bool PluginInit(HMODULE module) {
+    SF = std::make_unique<SAMPFUNCS>();
+    if (!SF->initPlugin(&mainloop, module)) {
+        SF.reset();
+        return false;
+    }
+    return true;
+}

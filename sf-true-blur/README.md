@@ -1,0 +1,59 @@
+# SFTrueBlur — SAMPFUNCS плагин (`.sf`)
+
+Нативный порт Lua-скрипта **SF True Blur** (MoonLoader/ImGui, DirectX9 true-blur)
+в SAMPFUNCS-плагин на C++. Сборка — как в `NexaOilBot-SF`: TDM-GCC (`g++ -m32`)
+плюс шимы SF API в `src/sf_shim.cpp` (резолв реальных экспортS `SAMPFUNCS.asi`
+через `GetProcAddress`, без MSVC).
+
+## Что умеет
+
+- Даунсемплинг backbuffer + сепарабельный гауссов blur пиксельным шейдером
+  (компилируется рантайм через `D3DXCompileShader` / `D3DCompile`, `ps_2_0`).
+- Композиция размывания обратно в заданную область экрана с альфа-смешиванием.
+- Обработка потери/сброса устройства (Reset).
+
+От Lua-версии не перенесено: ImGui-окно настроек, скругление/пайдинг панели,
+тинт стекла. Настройки — чат-командами.
+
+## Команды чата
+
+| Команда | Описание |
+|---|---|
+| `/sfblur` | включить/выключить blur |
+| `/sfblurinfo` | статус (enabled, initialized, downsample, iterations, alpha, region, error) |
+| `/sfblur_region <x> <y> <w> <h>` | область blur; `0 0 0 0` = весь экран |
+| `/sfblur_params <downsample 2-8> <iterations 1-4> <alpha 0.05-1>` | настройки качества |
+
+## Требования для сборки
+
+- `C:\TDM-GCC-64\bin\g++.exe` (tdm64, поддерживает `-m32`).
+- Папка `SFAPI` из SAMPFUNCS SDK 5.7.1 (`SAMPFUNCS_API.h`, `SFRender.h`, … и
+  `SAMPFUNCS.lib`). По умолчанию скрипт ждёт её здесь:
+  `..\SAMPFUNCS-SDK-5.7.1 (1)\cmake-sf-plugin\lib\SFAPI` — поправь `set SDK=`
+  в `build_gcc.bat`, если layout другой.
+- DirectX-хедеры (`d3dx9.h`, `d3dcompiler.h`) — есть в заголовках MinGW-w64,
+  отдельный DirectX SDK не нужен.
+
+## Сборка
+
+```
+build_gcc.bat
+```
+
+Итог: `build_gcc\SFTrueBlur.sf`.
+
+## Установка
+
+Скопируй `SFTrueBlur.sf` в папку `GTA San Andreas\SAMPFUNCS\` и запусти игру.
+
+## Заметки
+
+- Код не компилировался в песочнице — первая сборка может потребовать правок.
+- Шимы `SFSAMP::getChat` и `stChatInfo::AddChatMessage` используют имена
+  экспортS, выведенные по паттерну остальных (`?getChat@SFSAMP@@QAEPAUstChatInfo@@XZ`,
+  `?AddChatMessage@stChatInfo@@QAAXIPBDZZ`). Если вывод в чат не работает,
+  сверь имена с таблицей экспортS твоего `SAMPFUNCS.asi`
+  (в `NexaOilBot-SF` это `asi_exports.txt`) и поправь `src/sf_shim.cpp`.
+- Остальные шимы (initPlugin, Log, getSAMP, getRender, BeginRender/EndRender,
+  getD3DDevice, registerD3DCallback, IsInitialized, registerChatCommand)
+  взяты из рабочей связки `NexaOilBot-SF`.
