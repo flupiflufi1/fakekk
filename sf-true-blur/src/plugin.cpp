@@ -34,7 +34,7 @@ bool isReadable(const void* pointer) {
 }
 
 void chatMessage(D3DCOLOR color, const char* fmt, ...) {
-    if (!SF) {
+    if (g_exiting || !SF) {
         return;
     }
     auto* samp = SF->getSAMP();
@@ -183,6 +183,12 @@ bool __stdcall wndProcCallback(
     WPARAM wParam,
     LPARAM lParam
 ) {
+    if (message == WM_CLOSE || message == WM_DESTROY || message == WM_ENDSESSION) {
+        // Game is exiting: stop all callbacks before SAMPFUNCS tears down
+        // the renderer and unloads this plugin.
+        g_exiting = true;
+        return true;
+    }
     if (g_exiting) {
         return true;
     }
