@@ -201,7 +201,7 @@ bool IsOpen() {
     return menuOpen;
 }
 
-void OnReset(IDirect3DDevice9* device, D3DPRESENT_PARAMETERS* parameters) {
+bool OnReset(IDirect3DDevice9* device, D3DPRESENT_PARAMETERS* parameters) {
     (void)device;
     (void)parameters;
     if (imguiInitialized) {
