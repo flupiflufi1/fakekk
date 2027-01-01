@@ -267,6 +267,12 @@ SFRender* SAMPFUNCS::getRender() {
     return real ? real(this) : nullptr;
 }
 
+SFGame* SAMPFUNCS::getGame() {
+    using Fn = SFGame* (__thiscall*)(SAMPFUNCS*);
+    Fn real = resolve<Fn>("?getGame@SAMPFUNCS@@QAEPAVSFGame@@XZ");
+    return real ? real(this) : nullptr;
+}
+
 // ---------------------------------------------------------------------------
 // SFRender
 // ---------------------------------------------------------------------------
@@ -376,6 +382,25 @@ void stChatInfo::AddChatMessage(D3DCOLOR Color, const char* Text, ...) {
     Fn real = resolve<Fn>("?AddChatMessage@stChatInfo@@QAAXIPBDZZ");
     if (real) {
         real(this, Color, formatted);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// SFGame
+// ---------------------------------------------------------------------------
+
+void SFGame::registerWndProcCallback(
+    WndProcCallbackPriority eCallbackPriority,
+    bool (__stdcall* pFunc)(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
+) {
+    using Fn = void (__thiscall*)(SFGame*, WndProcCallbackPriority,
+                                  bool (__stdcall*)(HWND, UINT, WPARAM, LPARAM));
+    Fn real = resolve<Fn>(
+        "?registerWndProcCallback@SFGame@@QAEXW4WndProcCallbackPriority@1@"
+        "P6G_NPAUHWND__@@IIJ@Z@Z"
+    );
+    if (real) {
+        real(this, eCallbackPriority, pFunc);
     }
 }
 

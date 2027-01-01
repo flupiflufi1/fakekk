@@ -9,6 +9,9 @@
 #include <memory>
 #include <string>
 
+#include "TrueBlur.h"
+
 extern std::unique_ptr<SAMPFUNCS> SF;
+extern TrueBlur g_blur;
 
 bool PluginInit(HMODULE module);

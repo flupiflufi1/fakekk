@@ -1,17 +1,19 @@
 #include "plugin.h"
 #include "TrueBlur.h"
+#include "menu.h"
 
 #include <cstdarg>
 #include <cstdio>
 #include <string>
 
 std::unique_ptr<SAMPFUNCS> SF;
+TrueBlur g_blur;
 
 namespace {
 
-TrueBlur g_blur;
 bool g_commandsRegistered = false;
 bool g_renderRegistered = false;
+bool g_wndRegistered = false;
 
 void chatMessage(D3DCOLOR color, const char* fmt, ...) {
     if (!SF) {
@@ -101,6 +103,10 @@ void CALLBACK cmdSfBlurParams(std::string params) {
     chatMessage(D3DCOLOR_XRGB(0xA0, 0xFF, 0xA0), "[SFBlur] params updated");
 }
 
+void CALLBACK cmdSfBlurMenu(std::string params) {
+    menu::Toggle();
+}
+
 bool CALLBACK presentCallback(
     CONST RECT* sourceRect,
     CONST RECT* destRect,
@@ -119,15 +125,14 @@ bool CALLBACK presentCallback(
     auto* render = SF->getRender();
     if (render && SUCCEEDED(render->BeginRender())) {
         try {
-            if (g_blur.enabled) {
-                auto* device = render->getD3DDevice();
-                if (device) {
-                    int width = 0, height = 0;
-                    screenSize(device, width, height);
-                    if (width > 0 && height > 0) {
-                        g_blur.render(device, width, height);
-                    }
+            auto* device = render->getD3DDevice();
+            if (device) {
+                int width = 0, height = 0;
+                screenSize(device, width, height);
+                if (g_blur.enabled && width > 0 && height > 0) {
+                    g_blur.render(device, width, height);
                 }
+                menu::Draw(render, width, height);
             }
         } catch (const std::exception& e) {
             SF->Log("[SFBlur] render exception: %s", e.what());
@@ -143,10 +148,18 @@ bool CALLBACK resetCallback(
     IDirect3DDevice9* device,
     D3DPRESENT_PARAMETERS* parameters
 ) {
-    (void)device;
-    (void)parameters;
+    menu::OnReset(device, parameters);
     g_blur.onReset();
     return true;
+}
+
+bool __stdcall wndProcCallback(
+    HWND hwnd,
+    UINT message,
+    WPARAM wParam,
+    LPARAM lParam
+) {
+    return menu::WndProc(hwnd, message, wParam, lParam);
 }
 
 void mainloopImpl(SFSAMP* samp) {
@@ -164,8 +177,11 @@ void mainloopImpl(SFSAMP* samp) {
         if (!samp->registerChatCommand("sfblur_params", &cmdSfBlurParams)) {
             SF->Log("SFBlur: failed to register /sfblur_params.");
         }
+        if (!samp->registerChatCommand("sfblur_menu", &cmdSfBlurMenu)) {
+            SF->Log("SFBlur: failed to register /sfblur_menu.");
+        }
         g_commandsRegistered = true;
-        SF->Log("SFBlur plugin loaded. /sfblur - toggle, /sfblurinfo - status.");
+        SF->Log("SFBlur plugin loaded. /sfblur - toggle, /sfblurinfo - status, Insert - menu.");
     }
 
     if (!g_renderRegistered) {
@@ -177,6 +193,16 @@ void mainloopImpl(SFSAMP* samp) {
         render->registerD3DCallback(D3DMETHOD_PRESENT, reinterpret_cast<void*>(&presentCallback));
         render->registerD3DCallback(D3DMETHOD_RESET, reinterpret_cast<void*>(&resetCallback));
         g_renderRegistered = true;
+    }
+
+    if (!g_wndRegistered) {
+        auto* game = SF->getGame();
+        if (!game) {
+            SF->Log("SFBlur: game input handler is unavailable.");
+            return;
+        }
+        game->registerWndProcCallback(SFGame::HIGH_CB_PRIORITY, &wndProcCallback);
+        g_wndRegistered = true;
     }
 }
 

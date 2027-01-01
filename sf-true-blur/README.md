@@ -12,8 +12,14 @@
 - Композиция размывания обратно в заданную область экрана с альфа-смешиванием.
 - Обработка потери/сброса устройства (Reset).
 
-От Lua-версии не перенесено: ImGui-окно настроек, скругление/пайдинг панели,
-тинт стекла. Настройки — чат-командами.
+От Lua-версии не перенесено: скругление/пайдинг панели, тинт стекла.
+ImGui-меню с настройками добавлено (открывается Insert или `/sfblur_menu`).
+
+## Меню
+
+ImGui-меню (версия из `third_party/imgui`, MIT):
+- **Insert** — открыть/закрыть меню, **Escape** — закрыть (или команда `/sfblur_menu`).
+- В меню: Enabled, Downsample, Iterations, Alpha, область blur (X/Y/W/H + кнопка Fullscreen), статус.
 
 ## Команды чата
 
@@ -23,6 +29,7 @@
 | `/sfblurinfo` | статус (enabled, initialized, downsample, iterations, alpha, region, error) |
 | `/sfblur_region <x> <y> <w> <h>` | область blur; `0 0 0 0` = весь экран |
 | `/sfblur_params <downsample 2-8> <iterations 1-4> <alpha 0.05-1>` | настройки качества |
+| `/sfblur_menu` | открыть/закрыть ImGui-меню |
 
 ## Требования для сборки
 
@@ -54,6 +61,8 @@ build_gcc.bat
   `?AddChatMessage@stChatInfo@@QAAXIPBDZZ`). Если вывод в чат не работает,
   сверь имена с таблицей экспортS твоего `SAMPFUNCS.asi`
   (в `NexaOilBot-SF` это `asi_exports.txt`) и поправь `src/sf_shim.cpp`.
-- Остальные шимы (initPlugin, Log, getSAMP, getRender, BeginRender/EndRender,
-  getD3DDevice, registerD3DCallback, IsInitialized, registerChatCommand)
-  взяты из рабочей связки `NexaOilBot-SF`.
+- Остальные шимы (initPlugin, Log, getSAMP, getRender, getGame, BeginRender/EndRender,
+  getD3DDevice, registerD3DCallback, IsInitialized, registerChatCommand,
+  registerWndProcCallback) взяты из рабочей связки `NexaOilBot-SF`.
+- ImGui подключён по паттерну `NexaOilBot-SF` (CreateContext + impl Win32/DX9,
+  InvalidateDeviceObjects на Reset); исходники ImGui лежат в `third_party/imgui` (MIT).
