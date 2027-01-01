@@ -173,10 +173,11 @@ bool IsOpen() {
     return menuOpen;
 }
 
+HWND GetGameWindow() {
+    return gameWindow;
+}
+
 void WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
-    if (message == WM_KEYDOWN && wParam == VK_INSERT) {
-        Toggle();
-    }
     ImGui_ImplWin32_WndProcHandler(hwnd, message, wParam, lParam);
 }
 

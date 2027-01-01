@@ -177,12 +177,17 @@ bool __stdcall wndProcCallback(
     WPARAM wParam,
     LPARAM lParam
 ) {
-    if (message == WM_CLOSE || message == WM_DESTROY || message == WM_ENDSESSION) {
-        // Game is exiting: stop all callbacks before SAMPFUNCS tears down
-        // the renderer and unloads this plugin. Pass the message through
-        // so the window can actually close.
+    const HWND gameWindow = menu::GetGameWindow();
+    if (hwnd == gameWindow
+        && (message == WM_CLOSE || message == WM_DESTROY || message == WM_ENDSESSION)) {
+        // Only the game window may trigger shutdown; other windows (CEF,
+        // browser, etc.) must not disable the plugin.
         g_exiting = true;
         return false;
+    }
+    if (message == WM_KEYDOWN && wParam == VK_INSERT && hwnd == gameWindow) {
+        menu::Toggle();
+        return menu::IsOpen() ? true : false;
     }
     if (g_exiting) {
         return false;
