@@ -163,33 +163,12 @@ void dispatchChatCommand(int slot, const MsvcString& params) {
     if (slot < 0 || slot >= kMaxChatCommands || !g_chatCallbacks[slot]) {
         return;
     }
-    try {
-        g_chatCallbacks[slot](fromMsvc(params));
-    } catch (const std::exception& e) {
-        if (SF) {
-            SF->Log("[SFBlur] chat dispatch exception: %s", e.what());
-        }
-    } catch (...) {
-        if (SF) {
-            SF->Log("[SFBlur] chat dispatch unknown exception");
-        }
-    }
+    g_chatCallbacks[slot](fromMsvc(params));
 }
 
 #define SFBLUR_CHAT_TRAMPOLINE(N)                                          \
     void __stdcall chatCommandTrampoline##N(MsvcString params) {           \
-        try {                                                              \
-            dispatchChatCommand(N, params);                                \
-        } catch (const std::exception& e) {                                \
-            if (SF) {                                                      \
-                SF->Log("[SFBlur] chat trampoline exception: %s",         \
-                        e.what());                                         \
-            }                                                              \
-        } catch (...) {                                                    \
-            if (SF) {                                                      \
-                SF->Log("[SFBlur] chat trampoline unknown exception");    \
-            }                                                              \
-        }                                                                  \
+        dispatchChatCommand(N, params);                                    \
     }
 
 SFBLUR_CHAT_TRAMPOLINE(0)

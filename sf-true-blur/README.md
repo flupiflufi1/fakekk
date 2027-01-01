@@ -47,6 +47,9 @@ ImGui-меню (версия из `third_party/imgui`, MIT):
 build_gcc.bat
 ```
 
+Сборка с `-fno-exceptions` (флаг уже прописан в bat): без C++-исключений
+SJLJ-рантайм TDM-GCC не задействуется, иначе возможен краш при выходе из игры.
+
 Итог: `build_gcc\SFTrueBlur.sf`.
 
 ## Установка

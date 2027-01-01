@@ -145,20 +145,14 @@ bool CALLBACK presentCallback(
         return true;
     }
     if (SUCCEEDED(render->BeginRender())) {
-        try {
-            auto* device = render->getD3DDevice();
-            if (device && isReadable(device)) {
-                int width = 0, height = 0;
-                screenSize(device, width, height);
-                if (g_blur.enabled && width > 0 && height > 0) {
-                    g_blur.render(device, width, height);
-                }
-                menu::Draw(render, width, height);
+        auto* device = render->getD3DDevice();
+        if (device && isReadable(device)) {
+            int width = 0, height = 0;
+            screenSize(device, width, height);
+            if (g_blur.enabled && width > 0 && height > 0) {
+                g_blur.render(device, width, height);
             }
-        } catch (const std::exception& e) {
-            SF->Log("[SFBlur] render exception: %s", e.what());
-        } catch (...) {
-            SF->Log("[SFBlur] render unknown exception");
+            menu::Draw(render, width, height);
         }
         render->EndRender();
     }
@@ -249,13 +243,7 @@ void CALLBACK mainloop() {
         return;
     }
 
-    try {
-        mainloopImpl(samp);
-    } catch (const std::exception& e) {
-        SF->Log("[SFBlur] mainloop exception: %s", e.what());
-    } catch (...) {
-        SF->Log("[SFBlur] mainloop unknown exception");
-    }
+    mainloopImpl(samp);
 }
 
 }  // namespace
