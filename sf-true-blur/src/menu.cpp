@@ -66,14 +66,48 @@ bool initializeImGui(SFRender* render) {
     return true;
 }
 
+void drawGlassOverlay(int screenW, int screenH) {
+    RECT rc = g_blur.region;
+    if (rc.right <= rc.left || rc.bottom <= rc.top) {
+        rc.left = 0;
+        rc.top = 0;
+        rc.right = screenW;
+        rc.bottom = screenH;
+    }
+
+    ImDrawList* draw = ImGui::GetBackgroundDrawList();
+    if (!draw) {
+        return;
+    }
+
+    const ImVec2 p1((float)rc.left, (float)rc.top);
+    const ImVec2 p2((float)rc.right, (float)rc.bottom);
+    const float radius = (float)g_blur.radius;
+
+    const ImVec4 tint(g_blur.tint[0], g_blur.tint[1], g_blur.tint[2], g_blur.tint[3]);
+    draw->AddRectFilled(p1, p2, ImGui::ColorConvertFloat4ToU32(tint), radius);
+    draw->AddRect(p1, p2, IM_COL32(190, 198, 222, 140), radius, 0, 1.5f);
+    draw->AddText(ImVec2(p1.x + 8.0f, p1.y + 6.0f), IM_COL32(217, 224, 242, 180), "GLASS");
+}
+
 void drawMenuContents(int screenW, int screenH) {
     ImGui::SetNextWindowSize(ImVec2(360.0f, 0.0f), ImGuiCond_FirstUseEver);
     if (ImGui::Begin("SF True Blur##sfblur", &menuOpen,
             ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::Checkbox("Enabled", &g_blur.enabled);
+        ImGui::Checkbox("Glass overlay", &g_blur.glassEnabled);
         ImGui::SliderInt("Downsample", &g_blur.downsample, 2, 8);
         ImGui::SliderInt("Iterations", &g_blur.iterations, 1, 4);
         ImGui::SliderFloat("Alpha", &g_blur.alpha, 0.05f, 1.0f);
+        ImGui::SliderFloat("Blur pixels", &g_blur.blurPixels, 2.0f, 8.0f);
+
+        ImGui::Separator();
+        ImGui::Text("Glass panel");
+        ImGui::SliderInt("Radius", &g_blur.radius, 0, 24);
+        ImGui::SliderFloat("Depth (px)", &g_blur.fadeDepth, 0.0f, 32.0f);
+        ImGui::SliderInt("Fade steps", &g_blur.fadeSteps, 3, 8);
+        ImGui::SliderFloat("Edge alpha", &g_blur.fadeEdgeAlpha, 0.04f, 0.60f);
+        ImGui::ColorEdit4("Glass color", g_blur.tint);
 
         ImGui::Separator();
         ImGui::Text("Blur region");
@@ -169,18 +203,17 @@ void Draw(SFRender* render, int screenW, int screenH) {
         }
     }
 
-    if (!menuOpen) {
-        ImGui::GetIO().MouseDrawCursor = false;
-        return;
-    }
-
     ImGui_ImplDX9_NewFrame();
     ImGui_ImplWin32_NewFrame();
-    ImGui::GetIO().MouseDrawCursor = true;
+    ImGui::GetIO().MouseDrawCursor = menuOpen;
     ImGui::NewFrame();
 
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+    if (menuOpen && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
         Toggle();
+    }
+
+    if (g_blur.glassEnabled) {
+        drawGlassOverlay(screenW, screenH);
     }
     if (menuOpen) {
         drawMenuContents(screenW, screenH);

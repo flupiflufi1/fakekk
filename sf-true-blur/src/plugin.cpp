@@ -8,12 +8,30 @@
 
 std::unique_ptr<SAMPFUNCS> SF;
 TrueBlur g_blur;
+volatile bool g_exiting = false;
 
 namespace {
 
 bool g_commandsRegistered = false;
 bool g_renderRegistered = false;
 bool g_wndRegistered = false;
+
+bool isReadable(const void* pointer) {
+    if (!pointer) {
+        return false;
+    }
+    MEMORY_BASIC_INFORMATION info = {};
+    if (VirtualQuery(pointer, &info, sizeof(info)) == 0) {
+        return false;
+    }
+    if (info.State != MEM_COMMIT || (info.Protect & PAGE_GUARD) != 0) {
+        return false;
+    }
+    const DWORD protection = info.Protect & 0xFF;
+    return protection == PAGE_READONLY || protection == PAGE_READWRITE ||
+        protection == PAGE_EXECUTE_READ || protection == PAGE_EXECUTE_READWRITE ||
+        protection == PAGE_WRITECOPY || protection == PAGE_EXECUTE_WRITECOPY;
+}
 
 void chatMessage(D3DCOLOR color, const char* fmt, ...) {
     if (!SF) {
@@ -118,15 +136,18 @@ bool CALLBACK presentCallback(
     (void)destWindowOverride;
     (void)dirtyRegion;
 
-    if (!SF) {
+    if (g_exiting || !SF) {
         return true;
     }
 
     auto* render = SF->getRender();
-    if (render && SUCCEEDED(render->BeginRender())) {
+    if (!isReadable(render)) {
+        return true;
+    }
+    if (SUCCEEDED(render->BeginRender())) {
         try {
             auto* device = render->getD3DDevice();
-            if (device) {
+            if (device && isReadable(device)) {
                 int width = 0, height = 0;
                 screenSize(device, width, height);
                 if (g_blur.enabled && width > 0 && height > 0) {
@@ -148,6 +169,9 @@ bool CALLBACK resetCallback(
     IDirect3DDevice9* device,
     D3DPRESENT_PARAMETERS* parameters
 ) {
+    if (g_exiting || !isReadable(device)) {
+        return true;
+    }
     menu::OnReset(device, parameters);
     g_blur.onReset();
     return true;
@@ -159,6 +183,9 @@ bool __stdcall wndProcCallback(
     WPARAM wParam,
     LPARAM lParam
 ) {
+    if (g_exiting) {
+        return true;
+    }
     return menu::WndProc(hwnd, message, wParam, lParam);
 }
 
@@ -207,7 +234,7 @@ void mainloopImpl(SFSAMP* samp) {
 }
 
 void CALLBACK mainloop() {
-    if (!SF) {
+    if (g_exiting || !SF) {
         return;
     }
 
@@ -234,4 +261,13 @@ bool PluginInit(HMODULE module) {
         return false;
     }
     return true;
+}
+
+void PluginShutdown() {
+    g_exiting = true;
+    if (SF) {
+        // Intentional leak at process exit: deleting SAMPFUNCS or releasing
+        // D3D/ImGui resources after the host has torn down crashes.
+        SF.release();
+    }
 }

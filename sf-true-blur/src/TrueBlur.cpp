@@ -20,6 +20,38 @@ namespace
 		"    return color;\n"
 		"}\n";
 
+	// Composite pass: rounded-rect SDF mask + quantized edge fade + panel alpha.
+	// c0 = screenW, screenH, radius, fadeDepth
+	// c1 = region left, top, right, bottom (pixels)
+	// c2 = fadeSteps, fadeEdgeAlpha, alpha, reserved
+	const char kCompositeShaderSource[] =
+		"sampler2D sourceSampler : register(s0);\n"
+		"float4 cScreen : register(c0);\n"
+		"float4 cRegion : register(c1);\n"
+		"float4 cFade : register(c2);\n"
+		"float4 main(float2 uv : TEXCOORD0) : COLOR0\n"
+		"{\n"
+		"    float2 px = uv * cScreen.xy;\n"
+		"    float2 center = (cRegion.xy + cRegion.zw) * 0.5;\n"
+		"    float2 halfsize = (cRegion.zw - cRegion.xy) * 0.5;\n"
+		"    float radius = min(cScreen.z, min(halfsize.x, halfsize.y));\n"
+		"    float2 d = abs(px - center) - (halfsize - radius);\n"
+		"    float outside = length(max(d, 0.0));\n"
+		"    float inside = min(max(d.x, d.y), 0.0);\n"
+		"    float sd = outside + inside - radius;\n"
+		"    float mask = sd < 0.0 ? 1.0 : 0.0;\n"
+		"    float fadeAlpha = 1.0;\n"
+		"    if (cScreen.w > 0.0) {\n"
+		"        float edge = clamp(-sd / cScreen.w, 0.0, 1.0);\n"
+		"        float steps = max(cFade.x, 1.0);\n"
+		"        edge = floor(edge * steps + 0.5) / steps;\n"
+		"        fadeAlpha = cFade.y + (1.0 - cFade.y) * edge;\n"
+		"    }\n"
+		"    float4 color = tex2D(sourceSampler, uv);\n"
+		"    color.a *= cFade.z * mask * fadeAlpha;\n"
+		"    return color;\n"
+		"}\n";
+
 	struct BlurVertex
 	{
 		float x, y, z, rhw;
@@ -66,17 +98,28 @@ namespace
 	{
 		return v < lo ? lo : (v > hi ? hi : v);
 	}
+
+	float clampFloat(float v, float lo, float hi)
+	{
+		return v < lo ? lo : (v > hi ? hi : v);
+	}
 }
 
 TrueBlur::TrueBlur()
-	: enabled(false), downsample(4), iterations(2), alpha(0.85f)
+	: enabled(false), downsample(4), iterations(2), alpha(0.85f), blurPixels(4.0f),
+	  radius(8), fadeDepth(16.0f), fadeSteps(4), fadeEdgeAlpha(0.25f), glassEnabled(true)
 {
+	tint[0] = 0.15f;
+	tint[1] = 0.18f;
+	tint[2] = 0.28f;
+	tint[3] = 0.40f;
 	region.left = region.top = region.right = region.bottom = 0;
 
 	m_device = nullptr;
 	m_textureA = m_textureB = nullptr;
 	m_surfaceA = m_surfaceB = nullptr;
 	m_shader = nullptr;
+	m_compositeShader = nullptr;
 	m_stateBlock = nullptr;
 	m_screenW = m_screenH = 0;
 	m_blurW = m_blurH = 0;
@@ -91,12 +134,15 @@ TrueBlur::TrueBlur()
 
 TrueBlur::~TrueBlur()
 {
-	shutdown();
+    // No COM calls here: at process exit the D3D device may already be gone,
+    // releasing interfaces then crashes. Resources are released in onReset()
+    // while the device is alive; at exit the OS reclaims everything.
 }
 
 void TrueBlur::releaseResources()
 {
 	if (m_stateBlock) { m_stateBlock->Release(); m_stateBlock = nullptr; }
+	if (m_compositeShader) { m_compositeShader->Release(); m_compositeShader = nullptr; }
 	if (m_shader) { m_shader->Release(); m_shader = nullptr; }
 	if (m_surfaceA) { m_surfaceA->Release(); m_surfaceA = nullptr; }
 	if (m_surfaceB) { m_surfaceB->Release(); m_surfaceB = nullptr; }
@@ -126,12 +172,15 @@ void TrueBlur::shutdown()
 
 std::string TrueBlur::status() const
 {
-	char buf[512];
+	char buf[768];
 	snprintf(buf, sizeof(buf),
-		"enabled=%s initialized=%s downsample=%d iterations=%d alpha=%.2f region=%d,%d %dx%d error=%s",
+		"enabled=%s initialized=%s downsample=%d iterations=%d alpha=%.2f blur=%.1f "
+		"radius=%d fade=%.0f steps=%d edge=%.2f glass=%s region=%d,%d %dx%d error=%s",
 		enabled ? "true" : "false",
 		m_initialized ? "true" : "false",
-		downsample, iterations, (double)alpha,
+		downsample, iterations, (double)alpha, (double)blurPixels,
+		radius, (double)fadeDepth, fadeSteps, (double)fadeEdgeAlpha,
+		glassEnabled ? "true" : "false",
 		region.left, region.top, region.right - region.left, region.bottom - region.top,
 		m_lastError.empty() ? "none" : m_lastError.c_str());
 	return std::string(buf);
@@ -184,9 +233,9 @@ bool TrueBlur::loadCompiler()
 	return false;
 }
 
-bool TrueBlur::compileShader(IDirect3DDevice9* device)
+bool TrueBlur::compileShaderFromSource(IDirect3DDevice9* device, const char* source,
+	const char* sourceName, IDirect3DPixelShader9** outShader)
 {
-	if (m_shader) return true;
 	if (!loadCompiler()) return false;
 
 	HRESULT hr = E_FAIL;
@@ -199,7 +248,7 @@ bool TrueBlur::compileShader(IDirect3DDevice9* device)
 		ID3DXConstantTable* constants = nullptr;
 
 		hr = ((tD3DXCompileShader)m_d3dxCompileShader)(
-			kShaderSource, (UINT)strlen(kShaderSource), nullptr, nullptr,
+			source, (UINT)strlen(source), nullptr, nullptr,
 			"main", "ps_2_0", 0, &code, &errors, &constants);
 
 		if (constants) constants->Release();
@@ -215,7 +264,7 @@ bool TrueBlur::compileShader(IDirect3DDevice9* device)
 		ID3DBlob* errors = nullptr;
 
 		hr = ((tD3DCompile)m_d3dCompile)(
-			kShaderSource, strlen(kShaderSource), "SFTrueBlur", nullptr, nullptr,
+			source, strlen(source), sourceName, nullptr, nullptr,
 			"main", "ps_2_0", 0, 0, &code, &errors);
 
 		if (errors) errors->Release();
@@ -232,8 +281,20 @@ bool TrueBlur::compileShader(IDirect3DDevice9* device)
 		return false;
 	}
 
-	m_shader = shader;
+	*outShader = shader;
 	return true;
+}
+
+bool TrueBlur::compileShader(IDirect3DDevice9* device)
+{
+	if (m_shader) return true;
+	return compileShaderFromSource(device, kShaderSource, "SFTrueBlur", &m_shader);
+}
+
+bool TrueBlur::compileCompositeShader(IDirect3DDevice9* device)
+{
+	if (m_compositeShader) return true;
+	return compileShaderFromSource(device, kCompositeShaderSource, "SFTrueBlurComposite", &m_compositeShader);
 }
 
 bool TrueBlur::createTexture(IDirect3DDevice9* device, int w, int h,
@@ -267,7 +328,7 @@ bool TrueBlur::ensureResources(IDirect3DDevice9* device, int screenW, int screen
 
 	if (m_initialized && m_device == device && m_screenW == screenW && m_screenH == screenH &&
 		m_downsampleUsed == divisor && m_textureA && m_textureB &&
-		m_surfaceA && m_surfaceB && m_shader && m_stateBlock)
+		m_surfaceA && m_surfaceB && m_shader && m_compositeShader && m_stateBlock)
 	{
 		return true;
 	}
@@ -281,6 +342,7 @@ bool TrueBlur::ensureResources(IDirect3DDevice9* device, int screenW, int screen
 	m_downsampleUsed = divisor;
 
 	if (!compileShader(device)) return false;
+	if (!compileCompositeShader(device)) return false;
 
 	if (!createTexture(device, blurW, blurH, &m_textureA, &m_surfaceA) ||
 		!createTexture(device, blurW, blurH, &m_textureB, &m_surfaceB))
@@ -331,17 +393,21 @@ bool TrueBlur::blurPass(IDirect3DTexture9* src, IDirect3DSurface9* dest, float o
 
 void TrueBlur::drawComposite(IDirect3DDevice9* device, const RECT& rc, int screenW, int screenH)
 {
-	float u1 = (float)rc.left / (float)screenW;
-	float v1 = (float)rc.top / (float)screenH;
-	float u2 = (float)rc.right / (float)screenW;
-	float v2 = (float)rc.bottom / (float)screenH;
+	device->SetPixelShader(m_compositeShader);
+	device->SetTexture(0, m_textureA);
+	device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
 
-	int a = (int)(alpha * 255.0f + 0.5f);
-	a = clampInt(a, 0, 255);
-	D3DCOLOR color = D3DCOLOR_ARGB(a, 255, 255, 255);
+	float constants[12] = {
+		(float)screenW, (float)screenH, (float)radius, fadeDepth,
+		(float)rc.left, (float)rc.top, (float)rc.right, (float)rc.bottom,
+		(float)fadeSteps, fadeEdgeAlpha, alpha, 0.0f
+	};
+	device->SetPixelShaderConstantF(0, constants, 3);
 
-	drawQuad(device, (float)rc.left, (float)rc.top, (float)rc.right, (float)rc.bottom,
-		u1, v1, u2, v2, color);
+	device->SetFVF(kBlurFVF);
+	device->SetVertexShader(nullptr);
+	drawQuad(device, 0.0f, 0.0f, (float)screenW, (float)screenH,
+		0.0f, 0.0f, 1.0f, 1.0f, 0xFFFFFFFF);
 }
 
 bool TrueBlur::render(IDirect3DDevice9* device, int screenW, int screenH)
@@ -396,36 +462,24 @@ bool TrueBlur::render(IDirect3DDevice9* device, int screenW, int screenH)
 		device->SetFVF(kBlurFVF);
 		device->SetVertexShader(nullptr);
 
+		float blurScale = clampFloat(blurPixels, 2.0f, 8.0f) / 4.0f;
 		int iters = clampInt(iterations, 1, 4);
 		for (int i = 0; i < iters; ++i)
 		{
-			if (!blurPass(m_textureA, m_surfaceB, 1.0f / (float)m_blurW, 0.0f)) break;
-			if (!blurPass(m_textureB, m_surfaceA, 0.0f, 1.0f / (float)m_blurH)) break;
+			if (!blurPass(m_textureA, m_surfaceB, 1.0f / (float)m_blurW * blurScale, 0.0f)) break;
+			if (!blurPass(m_textureB, m_surfaceA, 0.0f, 1.0f / (float)m_blurH * blurScale)) break;
 		}
 
 		device->SetRenderTarget(0, backbuffer);
 		device->SetDepthStencilSurface(depth);
 		device->SetViewport(&oldViewport);
 
-		device->SetPixelShader(nullptr);
-		device->SetTexture(0, m_textureA);
 		device->SetRenderState(D3DRS_ZENABLE, FALSE);
 		device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
 		device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
 		device->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
 		device->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
 		device->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
-		device->SetRenderState(D3DRS_SCISSORTESTENABLE, TRUE);
-
-		RECT scissor = rc;
-		device->SetScissorRect(&scissor);
-
-		device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
-		device->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
-		device->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
-		device->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG2);
-		device->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
-		device->SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
 
 		drawComposite(device, rc, screenW, screenH);
 		ok = true;

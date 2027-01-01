@@ -15,3 +15,4 @@ extern std::unique_ptr<SAMPFUNCS> SF;
 extern TrueBlur g_blur;
 
 bool PluginInit(HMODULE module);
+void PluginShutdown();
