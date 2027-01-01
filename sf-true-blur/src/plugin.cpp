@@ -187,7 +187,10 @@ bool __stdcall wndProcCallback(
     if (g_exiting) {
         return false;
     }
-    return menu::WndProc(hwnd, message, wParam, lParam);
+    menu::WndProc(hwnd, message, wParam, lParam);
+    // While the menu is open, consume input so the character doesn't move
+    // and clicks don't reach the game; otherwise pass messages through.
+    return menu::IsOpen() ? true : false;
 }
 
 void mainloopImpl(SFSAMP* samp) {

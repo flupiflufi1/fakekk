@@ -19,7 +19,9 @@ ImGui-меню с настройками добавлено (открывает�
 
 ImGui-меню (версия из `third_party/imgui`, MIT):
 - **Insert** — открыть/закрыть меню, **Escape** — закрыть (или команда `/sfblur_menu`).
-- В меню: Enabled, Downsample, Iterations, Alpha, область blur (X/Y/W/H + кнопка Fullscreen), статус.
+- Настройки: Enabled, Glass overlay, Downsample, Iterations, Alpha, Blur pixels, Radius, Depth, Fade steps, Edge alpha, Glass color, область blur (X/Y/W/H + Fullscreen), статус.
+- Меню управляется с клавиатуры: **Tab** — переход между элементами, **стрелки** — изменение значений, **Enter/Space** — активация (SA-MP перехватывает курсор, поэтому кликать мышью может не получаться).
+- Пока меню открыто, игровой ввод перехватывается (персонаж не идёт); когда меню закрыто — игра получает ввод как обычно.
 
 ## Команды чата
 

@@ -40,6 +40,7 @@ bool initializeImGui(SFRender* render) {
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     ImGui::StyleColorsDark();
     io.Fonts->AddFontFromFileTTF(
         "C:\\Windows\\Fonts\\tahoma.ttf",
@@ -172,14 +173,11 @@ bool IsOpen() {
     return menuOpen;
 }
 
-bool WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
+void WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
     if (message == WM_KEYDOWN && wParam == VK_INSERT) {
         Toggle();
     }
     ImGui_ImplWin32_WndProcHandler(hwnd, message, wParam, lParam);
-    // Pass the message through to the game; swallowing WM_CLOSE etc. leaves
-    // the window frozen on exit.
-    return false;
 }
 
 bool OnReset(IDirect3DDevice9* device, D3DPRESENT_PARAMETERS* parameters) {
